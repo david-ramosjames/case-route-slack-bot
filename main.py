@@ -4,6 +4,8 @@ import time
 import traceback
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
+from langdetect import detect, LangDetectException
+from deep_translator import GoogleTranslator
 
 # ============================================================
 # CONFIGURATION
@@ -201,6 +203,20 @@ def get_tagged_users_from_topic(channel_id):
         return []
 
 
+def translate_if_spanish(text):
+    """Detect if text is in Spanish and return English translation, or None."""
+    if not text or len(text.strip()) < 5:
+        return None
+    try:
+        lang = detect(text)
+        if lang == "es":
+            translation = GoogleTranslator(source="es", target="en").translate(text)
+            return translation
+    except (LangDetectException, Exception) as e:
+        print(f"  Translation error: {e}")
+    return None
+
+
 def get_new_messages():
     """Fetch new messages from the source channel since last check."""
     global last_timestamp
@@ -286,8 +302,13 @@ def process_message(message):
         tagged_users = get_tagged_users_from_topic(case_channel_id)
         mentions = " ".join([f"<@{uid}>" for uid in tagged_users])
 
+        # Check for Spanish and translate
+        translation = translate_if_spanish(message_body)
+
         # Build the message
         forwarded_message = f"📱 *{contact_name}* {phone_number} (Case {case_number}):\n\n{message_body}"
+        if translation:
+            forwarded_message += f"\n\n🌐 *English Translation:*\n{translation}"
         if mentions:
             forwarded_message += f"\n\n{mentions}"
 
